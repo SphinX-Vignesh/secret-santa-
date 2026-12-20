@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--pine:#12372a;--pine2:#1c4d3b;--berry:#b3203b;--snow:#f7f9f8;--mint:#dcebe4;--ink:#14231c;--muted:#5d7167}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--pine);color:var(--ink);font-family:Figtree,system-ui,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:28px 16px 48px}
+main{width:100%;max-width:440px}
+h1{font-family:'Bricolage Grotesque',Georgia,serif;font-weight:800;font-size:clamp(40px,11vw,56px);line-height:.95;color:var(--snow);margin:12px 0 10px;letter-spacing:-.02em}
+.sub{color:var(--mint);margin:0 0 22px;font-size:17px;line-height:1.45}
+.count{display:inline-block;background:var(--pine2);color:var(--mint);border-radius:999px;padding:6px 14px;font-size:14px;margin-bottom:6px}
+.tabs{display:flex;gap:6px;background:var(--pine2);padding:5px;border-radius:14px;margin-bottom:14px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--mint);font:600 15px Figtree,sans-serif;padding:11px;border-radius:10px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--snow);color:var(--pine)}
+.card{background:var(--snow);border-radius:20px;padding:22px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+label:first-of-type{margin-top:0}
+input{width:100%;font:400 17px Figtree,sans-serif;padding:13px 14px;border:2px solid #cfdcd5;border-radius:12px;background:#fff;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--berry);outline-offset:2px;border-color:var(--berry)}
+.hint{font-size:13px;color:var(--muted);margin:5px 0 0}
+.go{width:100%;margin-top:20px;border:0;background:var(--berry);color:#fff;font:800 17px 'Bricolage Grotesque',sans-serif;padding:15px;border-radius:12px;cursor:pointer}
+.go:disabled{opacity:.6;cursor:wait}
+.msg{margin:14px 0 0;font-size:15px;line-height:1.4;min-height:1.2em}
+.msg.err{color:var(--berry);font-weight:600}
+.msg.ok{color:var(--pine);font-weight:600}
+[hidden]{display:none!important}
+.tag{position:relative;background:#fff;border-radius:6px 28px 28px 6px;padding:26px 24px 26px 56px;border:2px dashed var(--berry);margin-top:4px;animation:flip .7s ease both}
+.tag:before{content:"";position:absolute;left:20px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--pine);}
+.tag small{display:block;color:var(--muted);font-size:14px;margin-bottom:6px}
+.tag .who{font:800 clamp(28px,8vw,36px)/1.05 'Bricolage Grotesque',serif;color:var(--berry);word-break:break-word}
+.tag p{margin:14px 0 0;color:var(--muted);font-size:14px}
+@keyframes flip{from{transform:rotateX(90deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.tag{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <span class="count" id="count" hidden></span>
+  <h1>Secret Santa</h1>
+  <p class="sub">Sign up once. After the draw, come back and log in to see who you’re gifting.</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-join" aria-selected="true">Join</button>
+    <button role="tab" id="t-find" aria-selected="false">Find my person</button>
+  </div>
+
+  <section class="card" id="join">
+    <form id="joinForm" novalidate>
+      <label for="name">Your name</label>
+      <input id="name" autocomplete="name" maxlength="60" required>
+      <label for="nick">Nickname</label>
+      <input id="nick" maxlength="40" required>
+      <label for="phone">Phone number</label>
+      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+      <p class="hint">Used only to stop duplicate signups and to log you in later.</p>
+      <label for="pin">Choose a PIN</label>
+      <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required>
+      <p class="hint">4 to 6 digits. You’ll need it to see your match, so remember it.</p>
+      <button class="go" type="submit">Join the draw</button>
+      <p class="msg" id="joinMsg" role="status"></p>
+    </form>
+  </section>
+
+  <section class="card" id="find" hidden>
+    <form id="findForm" novalidate>
+      <label for="fphone">Phone number</label>
+      <input id="fphone" type="tel" inputmode="tel" autocomplete="tel" required>
+      <label for="fpin">Your PIN</label>
+      <input id="fpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required>
+      <button class="go" type="submit">Show my person</button>
+      <p class="msg" id="findMsg" role="status"></p>
+    </form>
+    <div id="result" hidden></div>
+  </section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://stsiejnwnpgvfqolczmq.supabase.co";
+const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0c2llam53bnBndmZxb2xjem1xIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3NzM2NDgsImV4cCI6MjExMzM0OTY0OH0.YnDcyvE5yhsPpEv1xkLnYQnXxXfv3aOUOM0S0LffAtQ";
+
+async function rpc(fn, args) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` },
+    body: JSON.stringify(args || {})
+  });
+  if (!res.ok) throw new Error("Request failed");
+  return res.json();
+}
+const $ = id => document.getElementById(id);
+function say(el, text, kind) { el.textContent = text; el.className = "msg " + (kind || ""); }
+
+function show(tab) {
+  const join = tab === "join";
+  $("join").hidden = !join; $("find").hidden = join;
+  $("t-join").setAttribute("aria-selected", join);
+  $("t-find").setAttribute("aria-selected", !join);
+}
+$("t-join").onclick = () => show("join");
+$("t-find").onclick = () => show("find");
+
+rpc("get_count").then(n => {
+  if (typeof n === "number") { $("count").textContent = n === 1 ? "1 friend in so far" : `${n} friends in so far`; $("count").hidden = false; }
+}).catch(() => {});
+
+const joinErrors = {
+  bad_phone: "Enter a valid phone number.",
+  bad_pin: "Your PIN must be 4 to 6 digits.",
+  bad_name: "Please fill in your name and nickname.",
+  closed: "The draw has already happened, so signups are closed.",
+  duplicate: "This phone number is already signed up. Use “Find my person” to log in."
+};
+
+$("joinForm").onsubmit = async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector(".go"), msg = $("joinMsg");
+  btn.disabled = true; say(msg, "Joining…");
+  try {
+    const r = await rpc("register", { p_name: $("name").value, p_nickname: $("nick").value, p_phone: $("phone").value, p_pin: $("pin").value });
+    if (r.status === "ok") {
+      say(msg, "You’re in! Come back after the draw and log in with your phone and PIN.", "ok");
+      e.target.reset();
+      rpc("get_count").then(n => { $("count").textContent = `${n} friends in so far`; $("count").hidden = false; }).catch(() => {});
+    } else say(msg, joinErrors[r.status] || "Something went wrong. Try again.", "err");
+  } catch { say(msg, "Couldn’t reach the server. Check your connection and try again.", "err"); }
+  btn.disabled = false;
+};
+
+$("findForm").onsubmit = async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector(".go"), msg = $("findMsg"), out = $("result");
+  btn.disabled = true; out.hidden = true; say(msg, "Checking…");
+  try {
+    const r = await rpc("get_my_match", { p_phone: $("fphone").value, p_pin: $("fpin").value });
+    if (r.status === "ok") {
+      say(msg, "");
+      out.innerHTML = "";
+      const tag = document.createElement("div"); tag.className = "tag";
+      const s = document.createElement("small"); s.textContent = "You’re gifting to";
+      const w = document.createElement("div"); w.className = "who"; w.textContent = `${r.giftee_name} (${r.giftee_nickname})`;
+      const p = document.createElement("p"); p.textContent = "Keep it secret!";
+      tag.append(s, w, p); out.append(tag); out.hidden = false;
+    } else if (r.status === "waiting") {
+      say(msg, `Hi ${r.name}! The draw hasn’t happened yet. Check back soon.`, "ok");
+    } else if (r.status === "locked") {
+      say(msg, "Too many wrong PINs. Try again in 15 minutes.", "err");
+    } else say(msg, "Phone number or PIN is wrong.", "err");
+  } catch { say(msg, "Couldn’t reach the server. Check your connection and try again.", "err"); }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>
